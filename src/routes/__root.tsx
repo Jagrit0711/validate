@@ -72,17 +72,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Zuup Validate — Verify Certificates" },
+      { title: "Zuup Validate — Cryptographic Certificate Verification" },
       {
         name: "description",
-        content: "Verify the authenticity of Zuup certificates by code or QR scan.",
+        content: "Verify authentic Zuup certificates by code or QR scan.",
       },
       { name: "author", content: "Zuup" },
       { property: "og:title", content: "Zuup Validate" },
-      { property: "og:description", content: "Verify Zuup certificates by code or QR scan." },
+      { property: "og:description", content: "Verify authentic Zuup certificates by code or QR scan." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@Lovable" },
+      { name: "twitter:site", content: "@joinzuup" },
     ],
     links: [
       {

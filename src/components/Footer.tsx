@@ -53,8 +53,8 @@ export function Footer() {
           ]}/>
           <FooterCol title="Ecosystem" links={[
             { href: "https://zuup.dev", label: "Main site" },
-            { href: "https://zuup.dev/events", label: "Events" },
-            { href: "https://join.zuup.dev", label: "Slack Community" },
+            { href: "https://events.zuup.dev", label: "Events" },
+            { href: "https://join.zuup.dev", label: "Join & Aadhaar KYC" },
             { href: "https://zuup.dev/privacy", label: "Privacy Policy" },
           ]}/>
         </div>

@@ -56,7 +56,8 @@ function AdminPage() {
         navigate({ to: "/login" });
         return;
       }
-      if (email !== ADMIN_EMAIL) {
+      const { data: rpcAdmin } = await supabase.rpc("is_admin");
+      if (rpcAdmin !== true && email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
         setAuthed("no");
         return;
       }
