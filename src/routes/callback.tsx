@@ -64,7 +64,9 @@ function CallbackPage() {
         };
 
         if (!response.ok) {
-          throw new Error(data.message || data.error || `Token exchange failed (${response.status})`);
+          throw new Error(
+            data.message || data.error || `Token exchange failed (${response.status})`,
+          );
         }
 
         const accessToken = data.access_token || data.token;
@@ -88,23 +90,23 @@ function CallbackPage() {
   }, [search.code, search.token, search.auth_error, search.error, nav]);
 
   return (
-    <div className="min-h-[100dvh] bg-[#09090b] text-white flex flex-col">
+    <div className="min-h-[100dvh] bg-[#050505] text-white flex flex-col">
       <Header />
       <main className="flex-1 flex items-center justify-center px-6 py-16 text-center">
         {error ? (
-          <div className="w-full max-w-md rounded-xl border border-red-500/30 bg-red-500/10 p-8 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl border border-red-500/30 bg-red-500/10 p-8 shadow-2xl">
             <h2 className="text-xl font-bold text-red-200 mb-2">Authentication Failed</h2>
             <p className="text-red-300/80 text-sm mb-6">{error}</p>
             <button
               onClick={() => nav({ to: "/login", replace: true })}
-              className="px-6 py-2.5 rounded-lg bg-emerald-500 text-zinc-950 font-semibold text-sm hover:bg-emerald-400 transition-colors"
+              className="zuup-btn px-6 py-2.5 rounded-lg bg-[#FF3D7F] text-white font-semibold text-sm hover:bg-[#e62e6e]"
             >
               Try Again
             </button>
           </div>
         ) : (
-          <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#111114] p-8 shadow-2xl">
-            <div className="w-9 h-9 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin mx-auto mb-5" />
+          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0b0b0f] p-8 shadow-2xl">
+            <div className="w-9 h-9 border-2 border-[#FF3D7F] border-t-transparent rounded-full animate-spin mx-auto mb-5" />
             <h1 className="text-xl font-bold mb-1">Completing Sign In</h1>
             <p className="text-zinc-400 text-sm">Verifying session with auth.zuup.dev...</p>
           </div>

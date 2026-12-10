@@ -35,12 +35,16 @@ function LoginPage() {
   }, [navigate, urlError]);
 
   return (
-    <div className="min-h-[100dvh] bg-[#09090b] text-white flex flex-col">
+    <div className="min-h-[100dvh] bg-[#050505] text-white flex flex-col">
       <Header />
       <main className="flex-1 flex items-center justify-center px-6 py-16">
-        <div className="w-full max-w-md rounded-xl border border-white/10 bg-[#111114] p-8 shadow-2xl space-y-5 text-center">
-          <div className="w-12 h-12 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
-            {urlError ? <AlertCircle className="w-6 h-6 text-red-400" /> : <ShieldCheck className="w-6 h-6" />}
+        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0b0b0f] p-8 shadow-2xl space-y-5 text-center">
+          <div className="w-12 h-12 rounded-xl bg-[#FF3D7F]/15 border border-[#FF3D7F]/35 text-[#FF3D7F] flex items-center justify-center mx-auto">
+            {urlError ? (
+              <AlertCircle className="w-6 h-6 text-red-400" />
+            ) : (
+              <ShieldCheck className="w-6 h-6" />
+            )}
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">
@@ -54,7 +58,10 @@ function LoginPage() {
                   : "Authenticate with your Zuup administrator identity."}
             </p>
           </div>
-          <Button onClick={startSso} className="w-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400 font-semibold">
+          <Button
+            onClick={startSso}
+            className="zuup-btn w-full bg-[#FF3D7F] text-white hover:bg-[#e62e6e] font-semibold"
+          >
             Continue with Zuup SSO <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
         </div>

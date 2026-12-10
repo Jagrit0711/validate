@@ -59,7 +59,9 @@ function VerifyPage() {
       try {
         await navigator.share({
           title: "Zuup Certificate — Verified",
-          text: row ? `${row.name}'s certificate for "${row.issued_for}" is verified authentic.` : "Verified Zuup certificate",
+          text: row
+            ? `${row.name}'s certificate for "${row.issued_for}" is verified authentic.`
+            : "Verified Zuup certificate",
           url: verifyUrl,
         });
       } catch {
@@ -156,17 +158,22 @@ function VerifyPage() {
         )}
 
         {state === "ok" && row && (
-          <div className="rounded-2xl border border-primary/30 bg-card/70 backdrop-blur shadow-2xl overflow-hidden">
-            <div className="bg-gradient-to-r from-primary to-primary-foreground/0 p-5 flex items-center gap-3">
-              <ShieldCheck className="h-8 w-8 text-primary-foreground" />
-              <div>
-                <div className="text-primary-foreground/90 text-xs uppercase tracking-wider">
-                  Digitally Validated
+          <div className="rounded-2xl border border-[#FF3D7F]/35 bg-[#0b0b0f] shadow-2xl overflow-hidden">
+            <div className="bg-gradient-to-r from-[#FF3D7F]/20 via-[#FF3D7F]/5 to-transparent p-5 flex items-center justify-between gap-3 border-b border-white/10">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+                  <ShieldCheck className="h-5 w-5 text-emerald-400" />
                 </div>
-                <div className="text-primary-foreground font-bold text-lg">
-                  Authentic Certificate
+                <div>
+                  <div className="text-emerald-400 text-[11px] font-mono uppercase tracking-wider">
+                    Digitally Validated
+                  </div>
+                  <div className="text-white font-bold text-lg">Authentic Certificate</div>
                 </div>
               </div>
+              <span className="font-mono text-xs px-2.5 py-1 rounded bg-[#050505] border border-white/10 text-zinc-300">
+                {row.code}
+              </span>
             </div>
             <dl className="divide-y divide-border">
               <Row label="Issued to" value={row.name} />
