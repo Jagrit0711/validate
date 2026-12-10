@@ -28,6 +28,12 @@ import {
   Sparkles,
   Wand,
   Layers,
+  Undo2,
+  Redo2,
+  ChevronLeft,
+  ChevronRight,
+  Copy as CopyIcon,
+  AlignHorizontalJustifyCenter,
 } from "lucide-react";
 
 type ElementType = "text" | "qr" | "code" | "date" | "csv";
@@ -194,6 +200,11 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
 
   const [elements, setElements] = useState<CanvasElement[]>([]);
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+  const [previewRowIdx, setPreviewRowIdx] = useState(0);
+  const historyRef = useRef<CanvasElement[][]>([]);
+  const redoRef = useRef<CanvasElement[][]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number; stage: string } | null>(
     null,
@@ -238,6 +249,7 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
             const cols = Object.keys(res.data[0] as object);
             setCsvColumns(cols);
             setCsvData(res.data as Record<string, string>[]);
+            setPreviewRowIdx(0);
             toast.success(`Loaded ${res.data.length} rows`);
 
             const lowerCols = cols.map((c) => c.toLowerCase());
@@ -262,9 +274,216 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
     }));
     setCsvColumns(["name", "email"]);
     setCsvData(rows);
+    setPreviewRowIdx(0);
     setNameColumn("name");
     setEmailColumn("email");
     toast.success(`Prepared ${count} batch rows`);
+  };
+
+  const pushHistory = (snapshot: CanvasElement[]) => {
+    historyRef.current = [...historyRef.current.slice(-29), snapshot.map((e) => ({ ...e }))];
+    redoRef.current = [];
+    setCanUndo(historyRef.current.length > 0);
+    setCanRedo(false);
+  };
+
+  const commitElements = (
+    nextOrUpdater: CanvasElement[] | ((prev: CanvasElement[]) => CanvasElement[]),
+  ) => {
+    setElements((prev) => {
+      pushHistory(prev);
+      return typeof nextOrUpdater === "function" ? nextOrUpdater(prev) : nextOrUpdater;
+    });
+  };
+
+  const undo = () => {
+    if (!historyRef.current.length) return;
+    const previous = historyRef.current[historyRef.current.length - 1];
+    historyRef.current = historyRef.current.slice(0, -1);
+    setElements((curr) => {
+      redoRef.current = [...redoRef.current.slice(-29), curr.map((e) => ({ ...e }))];
+      return previous;
+    });
+    setCanUndo(historyRef.current.length > 0);
+    setCanRedo(redoRef.current.length > 0);
+  };
+
+  const redo = () => {
+    if (!redoRef.current.length) return;
+    const next = redoRef.current[redoRef.current.length - 1];
+    redoRef.current = redoRef.current.slice(0, -1);
+    setElements((curr) => {
+      historyRef.current = [...historyRef.current.slice(-29), curr.map((e) => ({ ...e }))];
+      return next;
+    });
+    setCanUndo(historyRef.current.length > 0);
+    setCanRedo(redoRef.current.length > 0);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inField = target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !inField) {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (inField || !selectedElementId) return;
+      const step = e.shiftKey ? 12 : 2;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setElements((p) =>
+          p.map((el) =>
+            el.id === selectedElementId ? { ...el, x: Math.max(0, el.x - step) } : el,
+          ),
+        );
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setElements((p) =>
+          p.map((el) => (el.id === selectedElementId ? { ...el, x: el.x + step } : el)),
+        );
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setElements((p) =>
+          p.map((el) =>
+            el.id === selectedElementId ? { ...el, y: Math.max(0, el.y - step) } : el,
+          ),
+        );
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setElements((p) =>
+          p.map((el) => (el.id === selectedElementId ? { ...el, y: el.y + step } : el)),
+        );
+      } else if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        setElements((prev) => {
+          historyRef.current = [
+            ...historyRef.current.slice(-29),
+            prev.map((item) => ({ ...item })),
+          ];
+          redoRef.current = [];
+          setCanUndo(true);
+          setCanRedo(false);
+          return prev.filter((el) => el.id !== selectedElementId);
+        });
+        setSelectedElementId(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedElementId]);
+
+  const applyStarterTemplate = (theme: "obsidian" | "editorial" | "minimal") => {
+    const c = document.createElement("canvas");
+    c.width = 1600;
+    c.height = 1131;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+
+    const palette =
+      theme === "obsidian"
+        ? { bg: "#050505", border: "#FF3D7F", ink: "#FFFFFF", muted: "#A1A1AA", badgeBg: "#121218" }
+        : theme === "editorial"
+          ? {
+              bg: "#F8F7F4",
+              border: "#18181B",
+              ink: "#09090B",
+              muted: "#52525B",
+              badgeBg: "#FFFFFF",
+            }
+          : {
+              bg: "#FFFFFF",
+              border: "#FF3D7F",
+              ink: "#050505",
+              muted: "#52525B",
+              badgeBg: "#F4F4F5",
+            };
+
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = palette.border;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(42, 42, c.width - 84, c.height - 84);
+    ctx.strokeStyle = "rgba(161,161,170,0.28)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(62, 62, c.width - 124, c.height - 124);
+
+    ctx.fillStyle = "#FF3D7F";
+    ctx.font = "bold 28px monospace";
+    ctx.fillText("ZUUP CREDENTIAL LEDGER", 110, 150);
+
+    ctx.fillStyle = palette.ink;
+    ctx.font = "bold 58px sans-serif";
+    ctx.fillText("Certificate of Recognition", 110, 232);
+
+    ctx.fillStyle = palette.muted;
+    ctx.font = "28px sans-serif";
+    ctx.fillText(
+      "This certifies that the credential holder below completed the verified Zuup program.",
+      110,
+      290,
+    );
+
+    ctx.fillStyle = palette.muted;
+    ctx.font = "22px monospace";
+    ctx.fillText("VERIFY AT VALIDATE.ZUUP.DEV", 110, 1020);
+
+    setTemplateUrl(c.toDataURL("image/png"));
+    commitElements([
+      {
+        id: "starter-name",
+        type: nameColumn ? "csv" : "text",
+        label: nameColumn ? `{${nameColumn}}` : "{Recipient Name}",
+        column: nameColumn || undefined,
+        x: 100,
+        y: 230,
+        width: 520,
+        fontSize: 38,
+        color: palette.ink,
+        fontFamily: "Inter",
+        textAlign: "left",
+      },
+      {
+        id: "starter-date",
+        type: "date",
+        label: "{Date}",
+        x: 100,
+        y: 360,
+        width: 240,
+        fontSize: 18,
+        color: palette.muted,
+        fontFamily: "Inter",
+        textAlign: "left",
+      },
+      {
+        id: "starter-code",
+        type: "code",
+        label: "{Code}",
+        x: 100,
+        y: 410,
+        width: 260,
+        fontSize: 16,
+        color: "#FF3D7F",
+        fontFamily: "Inconsolata",
+        textAlign: "left",
+      },
+      {
+        id: "starter-qr",
+        type: "qr",
+        label: "QR Code",
+        x: 680,
+        y: 340,
+        width: 120,
+        height: 120,
+        fontSize: 14,
+        color: palette.ink,
+        fontFamily: "Inter",
+        textAlign: "center",
+      },
+    ]);
+    toast.success(`Loaded ${theme} starter template`);
   };
 
   const addElement = (type: ElementType, label: string, column?: string) => {
@@ -282,8 +501,38 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
       fontFamily: "Inter",
       textAlign: "center",
     };
-    setElements((prev) => [...prev, newEl]);
+    commitElements((prev) => [...prev, newEl]);
     setSelectedElementId(newEl.id);
+  };
+
+  const duplicateSelected = () => {
+    const el = elements.find((item) => item.id === selectedElementId);
+    if (!el) return;
+    const copyEl: CanvasElement = {
+      ...el,
+      id: Math.random().toString(36).substring(7),
+      x: el.x + 24,
+      y: el.y + 24,
+    };
+    commitElements((prev) => [...prev, copyEl]);
+    setSelectedElementId(copyEl.id);
+  };
+
+  const centerSelectedHorizontally = () => {
+    const el = elements.find((item) => item.id === selectedElementId);
+    const canvasW = canvasRef.current?.clientWidth || 800;
+    if (!el) return;
+    const w = el.width || (el.type === "qr" ? 150 : DEFAULT_TEXT_WIDTH);
+    updateElement(el.id, { x: Math.max(0, Math.round((canvasW - w) / 2)) });
+  };
+
+  const resolvePreviewText = (el: CanvasElement) => {
+    const row = csvData[previewRowIdx];
+    if (!row) return el.label;
+    if (el.type === "csv" && el.column) return row[el.column] || el.label;
+    if (el.type === "date") return issuedDate;
+    if (el.type === "code") return `ZUP-PREV-${String(previewRowIdx + 1).padStart(4, "0")}`;
+    return el.label;
   };
 
   const updateElement = (id: string, updates: Partial<CanvasElement>) => {
@@ -291,7 +540,7 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
   };
 
   const removeElement = (id: string) => {
-    setElements((prev) => prev.filter((el) => el.id !== id));
+    commitElements((prev) => prev.filter((el) => el.id !== id));
     if (selectedElementId === id) setSelectedElementId(null);
   };
 
@@ -520,10 +769,56 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
           <h2 className="font-bold text-base tracking-tight">Mailmerge Studio</h2>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="hidden sm:block text-xs font-mono text-zinc-400">
-            {csvData.length > 0 ? `${csvData.length} records queued` : "No roster loaded"}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-1 border border-white/10 bg-[#050505] rounded-lg p-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={undo}
+              disabled={!canUndo}
+              title="Undo (Ctrl+Z)"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={redo}
+              disabled={!canRedo}
+              title="Redo (Ctrl+Shift+Z)"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </Button>
           </div>
+          {csvData.length > 0 && (
+            <div className="flex items-center gap-1 border border-white/10 bg-[#050505] rounded-lg px-2 py-1 text-xs font-mono text-zinc-300">
+              <button
+                type="button"
+                aria-label="Previous preview row"
+                onClick={() => setPreviewRowIdx((i) => Math.max(0, i - 1))}
+                className="p-0.5 hover:text-white disabled:opacity-30"
+                disabled={previewRowIdx === 0}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="px-1">
+                Preview {previewRowIdx + 1}/{csvData.length}
+              </span>
+              <button
+                type="button"
+                aria-label="Next preview row"
+                onClick={() => setPreviewRowIdx((i) => Math.min(csvData.length - 1, i + 1))}
+                className="p-0.5 hover:text-white disabled:opacity-30"
+                disabled={previewRowIdx >= csvData.length - 1}
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
           <select
             aria-label="PDF batch split"
             className="h-9 rounded-md border border-white/15 bg-[#050505] px-2.5 text-xs font-mono text-zinc-200"
@@ -593,6 +888,29 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
               <Upload className="h-4 w-4 mr-2" />
               {templateUrl ? "Change Template" : "Upload Template"}
             </Button>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={() => applyStarterTemplate("obsidian")}
+                className="text-[11px] font-mono px-2 py-1.5 rounded border border-white/10 bg-[#050505] hover:border-[#FF3D7F]/60 text-zinc-300"
+              >
+                Obsidian
+              </button>
+              <button
+                type="button"
+                onClick={() => applyStarterTemplate("editorial")}
+                className="text-[11px] font-mono px-2 py-1.5 rounded border border-white/10 bg-[#050505] hover:border-[#FF3D7F]/60 text-zinc-300"
+              >
+                Editorial
+              </button>
+              <button
+                type="button"
+                onClick={() => applyStarterTemplate("minimal")}
+                className="text-[11px] font-mono px-2 py-1.5 rounded border border-white/10 bg-[#050505] hover:border-[#FF3D7F]/60 text-zinc-300"
+              >
+                Minimal
+              </button>
+            </div>
           </div>
 
           <div className="pt-5 border-t border-white/10">
@@ -795,7 +1113,7 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
                       className="px-1 w-full"
                       style={{ textAlign: el.textAlign, whiteSpace: "nowrap", overflow: "visible" }}
                     >
-                      {el.label}
+                      {resolvePreviewText(el)}
                     </div>
                   )}
                   <button
@@ -811,17 +1129,27 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
               ))}
             </div>
           ) : (
-            <div className="text-zinc-400 flex flex-col items-center gap-4 bg-[#0b0b0f] p-12 rounded-3xl border border-white/10 border-dashed">
+            <div className="text-zinc-400 flex flex-col items-center gap-4 bg-[#0b0b0f] p-10 rounded-3xl border border-white/10 border-dashed max-w-md text-center">
               <ImageIcon className="h-14 w-14 text-zinc-600" />
-              <p className="text-lg font-medium text-white">
-                Upload a certificate template to begin
-              </p>
-              <Button
-                className="bg-[#FF3D7F] hover:bg-[#e62e6e] text-white"
-                onClick={() => templateInputRef.current?.click()}
-              >
-                Choose Template File
-              </Button>
+              <div>
+                <p className="text-lg font-medium text-white">
+                  Upload or pick a starter certificate template
+                </p>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Arrow keys nudge selected elements; Ctrl+Z undoes edits.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 justify-center">
+                <Button
+                  className="bg-[#FF3D7F] hover:bg-[#e62e6e] text-white"
+                  onClick={() => templateInputRef.current?.click()}
+                >
+                  Choose Template File
+                </Button>
+                <Button variant="outline" onClick={() => applyStarterTemplate("obsidian")}>
+                  Try Obsidian Starter
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -1004,6 +1332,26 @@ export function MailmergeStudio({ onClose }: { onClose?: () => void }) {
                     Resize the QR code directly on the canvas using its handles.
                   </div>
                 )}
+                <div className="flex gap-2 pt-2 border-t border-white/10">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="flex-1 text-xs"
+                    onClick={centerSelectedHorizontally}
+                  >
+                    <AlignHorizontalJustifyCenter className="h-3.5 w-3.5 mr-1" /> Center X
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="flex-1 text-xs"
+                    onClick={duplicateSelected}
+                  >
+                    <CopyIcon className="h-3.5 w-3.5 mr-1" /> Duplicate
+                  </Button>
+                </div>
               </div>
             </div>
           )}

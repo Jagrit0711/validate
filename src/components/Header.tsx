@@ -5,7 +5,7 @@ export function Header({ right }: { right?: React.ReactNode }) {
     <header className="sticky top-0 z-50 w-full border-b border-white/[0.08] bg-[#050505]/88 backdrop-blur-xl">
       <nav className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
         <Link to="/" className="flex items-center gap-3 group shrink-0">
-          <img src="/favicon.png" alt="Zuup" className="h-6 w-6 object-contain" />
+          <img src="/zuupw.png" alt="Zuup" className="h-7 w-7 object-contain" />
           <span className="font-bold tracking-tight text-white text-base">
             Zuup{" "}
             <span className="font-hand text-2xl text-[#FF3D7F] font-semibold leading-none ml-0.5">

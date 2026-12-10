@@ -16,7 +16,7 @@ export function Footer() {
       <div className="relative z-10 max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between gap-12 mb-16">
         <div className="md:w-1/2 flex flex-col">
           <div className="flex items-center gap-3 mb-6">
-            <img src="/favicon.png" alt="Zuup" className="h-6 w-6 object-contain" />
+            <img src="/zuupw.png" alt="Zuup" className="h-7 w-7 object-contain" />
             <span className="font-bold tracking-tight text-white text-xl">
               Zuup <span className="font-hand text-2xl text-[#FF3D7F] font-semibold">Validate</span>
             </span>

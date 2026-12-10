@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Header } from "@/components/Header";
 import { Button } from "@/components/ui/button";
-import { ShieldCheck, AlertCircle, ArrowRight } from "lucide-react";
+import { AlertCircle, ArrowRight } from "lucide-react";
 
 export const Route = createFileRoute("/login")({
   component: LoginPage,
@@ -43,7 +43,7 @@ function LoginPage() {
             {urlError ? (
               <AlertCircle className="w-6 h-6 text-red-400" />
             ) : (
-              <ShieldCheck className="w-6 h-6" />
+              <img src="/zuupw.png" alt="Zuup" className="w-8 h-8 object-contain" />
             )}
           </div>
           <div>

@@ -21,22 +21,34 @@ create policy "Public can read validate"
   to anon, authenticated
   using (true);
 
--- Only the admin (jagrit@zuup.dev) can insert / update / delete
+-- Admins (jagrit@zuup.dev or app_metadata.role in owner/superadmin/admin/developer/support/assistant) can insert / update / delete
 drop policy if exists "Admin can insert" on public.validate;
 create policy "Admin can insert"
   on public.validate for insert
   to authenticated
-  with check (auth.jwt() ->> 'email' = 'jagrit@zuup.dev');
+  with check (
+    (auth.jwt() ->> 'email') = 'jagrit@zuup.dev'
+    or (auth.jwt() -> 'app_metadata' ->> 'role') in ('owner', 'superadmin', 'admin', 'developer', 'support', 'assistant')
+  );
 
 drop policy if exists "Admin can update" on public.validate;
 create policy "Admin can update"
   on public.validate for update
   to authenticated
-  using (auth.jwt() ->> 'email' = 'jagrit@zuup.dev')
-  with check (auth.jwt() ->> 'email' = 'jagrit@zuup.dev');
+  using (
+    (auth.jwt() ->> 'email') = 'jagrit@zuup.dev'
+    or (auth.jwt() -> 'app_metadata' ->> 'role') in ('owner', 'superadmin', 'admin', 'developer', 'support', 'assistant')
+  )
+  with check (
+    (auth.jwt() ->> 'email') = 'jagrit@zuup.dev'
+    or (auth.jwt() -> 'app_metadata' ->> 'role') in ('owner', 'superadmin', 'admin', 'developer', 'support', 'assistant')
+  );
 
 drop policy if exists "Admin can delete" on public.validate;
 create policy "Admin can delete"
   on public.validate for delete
   to authenticated
-  using (auth.jwt() ->> 'email' = 'jagrit@zuup.dev');
+  using (
+    (auth.jwt() ->> 'email') = 'jagrit@zuup.dev'
+    or (auth.jwt() -> 'app_metadata' ->> 'role') in ('owner', 'superadmin', 'admin', 'developer', 'support', 'assistant')
+  );

@@ -21,6 +21,8 @@ import {
   Search,
   FileSpreadsheet,
   ExternalLink,
+  Pencil,
+  X,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -40,18 +42,24 @@ type GeneratedItem = {
   verifyUrl: string;
 };
 
+const STAFF_ROLES = new Set(["owner", "superadmin", "admin", "developer", "support", "assistant"]);
+
 function AdminPage() {
   const navigate = useNavigate();
   const [authed, setAuthed] = useState<"loading" | "yes" | "no">("loading");
+  const [staffRole, setStaffRole] = useState("admin");
+  const [staffEmail, setStaffEmail] = useState("");
   const [issuedFor, setIssuedFor] = useState("Certificate of Completion");
   const [issuedDate, setIssuedDate] = useState(new Date().toISOString().slice(0, 10));
   const [items, setItems] = useState<GeneratedItem[]>([]);
 
-  // Recent ledger pagination & search
+  // Recent ledger pagination, selection, edit & search
   const [recent, setRecent] = useState<ValidateRow[]>([]);
   const [totalLedger, setTotalLedger] = useState(0);
   const [ledgerPage, setLedgerPage] = useState(0);
   const [ledgerQuery, setLedgerQuery] = useState("");
+  const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
+  const [editingRow, setEditingRow] = useState<ValidateRow | null>(null);
   const pageSize = 50;
 
   const [busy, setBusy] = useState(false);
@@ -103,11 +111,15 @@ function AdminPage() {
         navigate({ to: "/login" });
         return;
       }
+      const appRole = String(data.session?.user.app_metadata?.role || "member").toLowerCase();
+      const isOwnerEmail = email.toLowerCase() === ADMIN_EMAIL.toLowerCase();
       const { data: rpcAdmin } = await supabase.rpc("is_admin");
-      if (rpcAdmin !== true && email.toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+      if (!isOwnerEmail && rpcAdmin !== true && !STAFF_ROLES.has(appRole)) {
         setAuthed("no");
         return;
       }
+      setStaffRole(isOwnerEmail ? "owner" : appRole);
+      setStaffEmail(email);
       setAuthed("yes");
       loadRecent(0, "");
     };
@@ -338,9 +350,63 @@ function AdminPage() {
     if (error) toast.error(error.message);
     else {
       toast.success("Deleted");
+      setSelectedCodes((p) => p.filter((c) => c !== code));
       loadRecent(ledgerPage, ledgerQuery);
       setItems((p) => p.filter((i) => i.code !== code));
     }
+  };
+
+  const deleteSelectedRows = async () => {
+    if (!selectedCodes.length) return;
+    if (!confirm(`Delete ${selectedCodes.length} selected certificate(s)?`)) return;
+    const { error } = await supabase.from("validate").delete().in("code", selectedCodes);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`Deleted ${selectedCodes.length} certificates`);
+    setSelectedCodes([]);
+    loadRecent(ledgerPage, ledgerQuery);
+  };
+
+  const saveEditedRow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRow) return;
+    const { error } = await supabase
+      .from("validate")
+      .update({
+        name: editingRow.name.trim(),
+        email: editingRow.email.trim(),
+        issued_for: editingRow.issued_for.trim(),
+        issued_date: editingRow.issued_date,
+      })
+      .eq("code", editingRow.code);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`Updated ${editingRow.code}`);
+    setEditingRow(null);
+    loadRecent(ledgerPage, ledgerQuery);
+  };
+
+  const exportLedgerCsv = () => {
+    if (!recent.length) return;
+    const csv = buildIssuedCsv(
+      recent.map((r) => ({
+        code: r.code,
+        name: r.name,
+        email: r.email,
+        issued_for: r.issued_for,
+        issued_date: r.issued_date,
+        verifyUrl: `${window.location.origin}/v/${r.code}`,
+      })),
+    );
+    const blob = new Blob([csv], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `zuup-validate-ledger-page-${ledgerPage + 1}.csv`;
+    a.click();
   };
 
   if (authed === "loading") {
@@ -399,8 +465,13 @@ function AdminPage() {
               Mint single or bulk certificates in 100-row batches with instant QR + CSV export.
             </p>
           </div>
-          <div className="font-mono text-xs px-3 py-1.5 rounded-lg bg-[#0b0b0f] border border-white/10 text-zinc-300">
-            Total Ledger Records: <strong className="text-white">{totalLedger}</strong>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="font-mono text-xs px-3 py-1.5 rounded-lg bg-[#FF3D7F]/12 border border-[#FF3D7F]/35 text-[#ff8ab3] uppercase">
+              Role: {staffRole} {staffEmail ? `· ${staffEmail}` : ""}
+            </div>
+            <div className="font-mono text-xs px-3 py-1.5 rounded-lg bg-[#0b0b0f] border border-white/10 text-zinc-300">
+              Total Ledger Records: <strong className="text-white">{totalLedger}</strong>
+            </div>
           </div>
         </div>
 
@@ -664,6 +735,19 @@ function AdminPage() {
                     Search
                   </Button>
                   <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={exportLedgerCsv}
+                    disabled={recent.length === 0}
+                  >
+                    <Download className="h-4 w-4 mr-1" /> Export Page CSV
+                  </Button>
+                  {selectedCodes.length > 0 && (
+                    <Button variant="destructive" size="sm" onClick={deleteSelectedRows}>
+                      <Trash2 className="h-4 w-4 mr-1" /> Delete ({selectedCodes.length})
+                    </Button>
+                  )}
+                  <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => loadRecent(ledgerPage, ledgerQuery)}
@@ -677,6 +761,19 @@ function AdminPage() {
                 <table className="w-full text-sm">
                   <thead className="bg-[#121218] text-zinc-400 text-xs uppercase font-mono">
                     <tr>
+                      <th className="px-4 py-3 w-8">
+                        <input
+                          type="checkbox"
+                          aria-label="Select all visible rows"
+                          checked={
+                            recent.length > 0 && recent.every((r) => selectedCodes.includes(r.code))
+                          }
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedCodes(recent.map((r) => r.code));
+                            else setSelectedCodes([]);
+                          }}
+                        />
+                      </th>
                       <th className="text-left px-4 py-3">Code</th>
                       <th className="text-left px-4 py-3">Name</th>
                       <th className="text-left px-4 py-3">Email</th>
@@ -688,6 +785,20 @@ function AdminPage() {
                   <tbody>
                     {recent.map((r) => (
                       <tr key={r.id} className="border-t border-white/5 hover:bg-white/[0.02]">
+                        <td className="px-4 py-2.5">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${r.code}`}
+                            checked={selectedCodes.includes(r.code)}
+                            onChange={(e) => {
+                              setSelectedCodes((prev) =>
+                                e.target.checked
+                                  ? [...prev, r.code]
+                                  : prev.filter((c) => c !== r.code),
+                              );
+                            }}
+                          />
+                        </td>
                         <td className="px-4 py-2.5 font-mono text-xs text-[#ff8ab3]">{r.code}</td>
                         <td className="px-4 py-2.5">{r.name}</td>
                         <td className="px-4 py-2.5 text-zinc-400">{r.email}</td>
@@ -695,7 +806,7 @@ function AdminPage() {
                         <td className="px-4 py-2.5 font-mono text-xs text-zinc-400">
                           {r.issued_date}
                         </td>
-                        <td className="px-4 py-2.5 text-right space-x-1">
+                        <td className="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
                           <Button
                             size="icon"
                             variant="ghost"
@@ -703,6 +814,14 @@ function AdminPage() {
                             title="Copy verify link"
                           >
                             <Copy className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setEditingRow({ ...r })}
+                            title="Edit certificate"
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-zinc-300" />
                           </Button>
                           <a
                             href={`/v/${r.code}`}
@@ -721,7 +840,7 @@ function AdminPage() {
                     ))}
                     {recent.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="px-4 py-8 text-center text-zinc-500">
+                        <td colSpan={7} className="px-4 py-8 text-center text-zinc-500">
                           No matching certificates found.
                         </td>
                       </tr>
@@ -766,6 +885,77 @@ function AdminPage() {
             </section>
           </TabsContent>
         </Tabs>
+
+        {editingRow && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <form
+              onSubmit={saveEditedRow}
+              className="w-full max-w-md rounded-2xl border border-white/15 bg-[#0b0b0f] p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-lg text-white">Edit Certificate Record</h3>
+                  <p className="font-mono text-xs text-[#ff8ab3]">{editingRow.code}</p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setEditingRow(null)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <Label className="text-xs text-zinc-300">Recipient Name</Label>
+                  <Input
+                    value={editingRow.name}
+                    onChange={(e) => setEditingRow({ ...editingRow, name: e.target.value })}
+                    required
+                    className="mt-1 bg-[#050505]"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-zinc-300">Recipient Email</Label>
+                  <Input
+                    value={editingRow.email}
+                    onChange={(e) => setEditingRow({ ...editingRow, email: e.target.value })}
+                    required
+                    className="mt-1 bg-[#050505]"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-zinc-300">Issued For</Label>
+                  <Input
+                    value={editingRow.issued_for}
+                    onChange={(e) => setEditingRow({ ...editingRow, issued_for: e.target.value })}
+                    required
+                    className="mt-1 bg-[#050505]"
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs text-zinc-300">Issued Date</Label>
+                  <Input
+                    type="date"
+                    value={editingRow.issued_date}
+                    onChange={(e) => setEditingRow({ ...editingRow, issued_date: e.target.value })}
+                    required
+                    className="mt-1 bg-[#050505]"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditingRow(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="bg-[#FF3D7F] hover:bg-[#e62e6e] text-white">
+                  Save Changes
+                </Button>
+              </div>
+            </form>
+          </div>
+        )}
       </main>
     </div>
   );

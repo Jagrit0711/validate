@@ -1,8 +1,10 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Header } from "@/components/Header";
+import { supabase, type ValidateRow } from "@/lib/supabase";
 import {
   ShieldCheck,
+  ShieldX,
   ScanLine,
   FileSpreadsheet,
   Layers,
@@ -22,16 +24,56 @@ export const Route = createFileRoute("/")({
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function Index() {
   const [code, setCode] = useState("");
+  const [verifyMode, setVerifyMode] = useState<"single" | "bulk">("single");
+  const [bulkInput, setBulkInput] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkResults, setBulkResults] = useState<Array<{
+    code: string;
+    row: ValidateRow | null;
+  }> | null>(null);
+  const [totalIssued, setTotalIssued] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [specimenTab, setSpecimenTab] = useState<"ledger" | "pdf" | "qr">("ledger");
   const navigate = useNavigate();
   const scannerRef = useRef<any>(null);
 
+  useEffect(() => {
+    supabase
+      .from("validate")
+      .select("id", { count: "exact", head: true })
+      .then(({ count }) => {
+        if (typeof count === "number") setTotalIssued(count);
+      });
+  }, []);
+
   const submit = (val: string) => {
     const cleaned = val.trim().toUpperCase();
     if (!cleaned) return;
     navigate({ to: "/v/$code", params: { code: cleaned } });
+  };
+
+  const runBulkVerify = async () => {
+    const tokens = Array.from(
+      new Set(
+        bulkInput
+          .split(/[\r\n,;|\s]+/)
+          .map((t) => t.trim().toUpperCase())
+          .filter((t) => t.length >= 4),
+      ),
+    ).slice(0, 100);
+    if (!tokens.length) return;
+    setBulkBusy(true);
+    try {
+      const { data } = await supabase.from("validate").select("*").in("code", tokens);
+      const map = new Map<string, ValidateRow>();
+      for (const r of (data || []) as ValidateRow[]) {
+        map.set(r.code.toUpperCase(), r);
+      }
+      setBulkResults(tokens.map((t) => ({ code: t, row: map.get(t) ?? null })));
+    } finally {
+      setBulkBusy(false);
+    }
   };
 
   useEffect(() => {
@@ -124,9 +166,17 @@ function Index() {
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center w-full">
             <div className="lg:col-span-6 space-y-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md border border-[#FF3D7F]/35 bg-[#FF3D7F]/10 text-[#ff8ab3] text-xs font-mono uppercase tracking-wider">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#FF3D7F]" />
-                Zuup Credential Ledger
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md border border-[#FF3D7F]/35 bg-[#FF3D7F]/10 text-[#ff8ab3] text-xs font-mono uppercase tracking-wider">
+                  <img src="/zuupw.png" alt="" className="w-3.5 h-3.5 object-contain" />
+                  Zuup Credential Ledger
+                </div>
+                {totalIssued !== null && (
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-white/10 bg-[#0b0b0f] text-zinc-300 text-xs font-mono">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    {totalIssued.toLocaleString()} minted
+                  </div>
+                )}
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-[3.75rem] font-bold tracking-tight leading-[1.04] text-white">
@@ -134,34 +184,114 @@ function Index() {
               </h1>
 
               <p className="text-zinc-400 text-base sm:text-lg max-w-[46ch] leading-relaxed">
-                Look up any certificate code or scan its QR seal against our live Supabase ledger,
-                and export signed proof PDFs in one click.
+                Look up one code, batch-verify up to 100 codes at once, or scan a QR seal against
+                Zuup&apos;s live cryptographic ledger.
               </p>
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submit(code);
-                }}
-                className="flex flex-col sm:flex-row gap-3 pt-1"
-              >
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="Enter code (e.g. ZUP-79MT-3QQU)"
-                    aria-label="Certificate code"
-                    className="w-full h-12 bg-[#0b0b0f] border border-white/15 rounded-lg pl-10 pr-4 font-mono text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FF3D7F] transition-colors"
-                  />
-                </div>
+              <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#0b0b0f] border border-white/10 text-xs">
                 <button
-                  type="submit"
-                  className="zuup-btn h-12 px-6 rounded-lg bg-[#FF3D7F] text-white font-semibold text-sm hover:bg-[#e62e6e] inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_24px_rgba(255,61,127,0.3)]"
+                  type="button"
+                  onClick={() => setVerifyMode("single")}
+                  className={`px-3 py-1.5 rounded-md font-medium transition-colors ${verifyMode === "single" ? "bg-[#FF3D7F] text-white" : "text-zinc-400 hover:text-white"}`}
                 >
-                  Verify Code <ArrowRight className="w-4 h-4" />
+                  Single Code
                 </button>
-              </form>
+                <button
+                  type="button"
+                  onClick={() => setVerifyMode("bulk")}
+                  className={`px-3 py-1.5 rounded-md font-medium transition-colors ${verifyMode === "bulk" ? "bg-[#FF3D7F] text-white" : "text-zinc-400 hover:text-white"}`}
+                >
+                  Bulk Check (up to 100)
+                </button>
+              </div>
+
+              {verifyMode === "single" ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submit(code);
+                  }}
+                  className="flex flex-col sm:flex-row gap-3 pt-1"
+                >
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      placeholder="Enter code (e.g. ZUP-79MT-3QQU)"
+                      aria-label="Certificate code"
+                      className="w-full h-12 bg-[#0b0b0f] border border-white/15 rounded-lg pl-10 pr-4 font-mono text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FF3D7F] transition-colors"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="zuup-btn h-12 px-6 rounded-lg bg-[#FF3D7F] text-white font-semibold text-sm hover:bg-[#e62e6e] inline-flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_24px_rgba(255,61,127,0.3)]"
+                  >
+                    Verify Code <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+              ) : (
+                <div className="space-y-2.5 pt-1">
+                  <textarea
+                    rows={3}
+                    value={bulkInput}
+                    onChange={(e) => setBulkInput(e.target.value)}
+                    placeholder="Paste certificate codes separated by newline or comma (e.g. ZUP-79MT-3QQU, ZUP-DEMO-2026)"
+                    className="w-full bg-[#0b0b0f] border border-white/15 rounded-lg p-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FF3D7F]"
+                  />
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <button
+                      type="button"
+                      disabled={bulkBusy || !bulkInput.trim()}
+                      onClick={runBulkVerify}
+                      className="zuup-btn h-10 px-5 rounded-lg bg-[#FF3D7F] text-white font-semibold text-xs hover:bg-[#e62e6e] disabled:opacity-50"
+                    >
+                      {bulkBusy ? "Checking Ledger…" : "Verify All Codes"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBulkInput("ZUP-79MT-3QQU\nZUP-INVALID-001");
+                      }}
+                      className="zuup-btn h-10 px-3.5 rounded-lg border border-white/15 text-xs font-mono text-zinc-300 hover:border-white/30"
+                    >
+                      Load Sample Batch
+                    </button>
+                  </div>
+                  {bulkResults && (
+                    <div className="rounded-xl border border-white/10 bg-[#0b0b0f] divide-y divide-white/5 max-h-48 overflow-y-auto">
+                      {bulkResults.map((item) => (
+                        <div
+                          key={item.code}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-mono font-semibold text-white">{item.code}</span>
+                            {item.row && (
+                              <span className="text-zinc-400 ml-2 truncate">
+                                · {item.row.name} ({item.row.issued_for})
+                              </span>
+                            )}
+                          </div>
+                          {item.row ? (
+                            <Link
+                              to="/v/$code"
+                              params={{ code: item.code }}
+                              className="inline-flex items-center gap-1 text-emerald-400 font-semibold shrink-0 hover:underline"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Valid ↗
+                            </Link>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-red-400 font-mono shrink-0">
+                              <ShieldX className="w-3.5 h-3.5" /> Not Found
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center gap-3">
                 <button
