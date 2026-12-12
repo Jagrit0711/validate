@@ -58,7 +58,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="md:w-1/2 grid grid-cols-2 gap-10 md:pl-16">
+        <div className="md:w-1/2 grid grid-cols-3 gap-10 md:pl-16">
           <FooterCol
             title="Validate"
             links={[
@@ -74,7 +74,15 @@ export function Footer() {
               { href: "https://zuup.dev", label: "zuup.dev" },
               { href: "https://auth.zuup.dev", label: "auth.zuup.dev" },
               { href: "https://dash.zuup.dev", label: "dash.zuup.dev" },
+            ]}
+          />
+          <FooterCol
+            title="Legal"
+            links={[
               { to: "/privacy", label: "Privacy Policy" },
+              { to: "/terms", label: "Terms of Service" },
+              { to: "/cookies", label: "Cookie Policy" },
+                { to: "/legal", label: "Legal Hub" },
             ]}
           />
         </div>
